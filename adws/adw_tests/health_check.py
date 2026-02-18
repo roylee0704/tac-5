@@ -65,11 +65,11 @@ class HealthCheckResult(BaseModel):
 def check_env_vars() -> CheckResult:
     """Check required environment variables."""
     required_vars = {
-        "ANTHROPIC_API_KEY": "Anthropic API Key for Claude Code",
         "CLAUDE_CODE_PATH": "Path to Claude Code CLI (defaults to 'claude')",
     }
 
     optional_vars = {
+        "ANTHROPIC_API_KEY": "(Optional) Anthropic API Key - uses Claude subscription if not set",
         "GITHUB_PAT": "(Optional) GitHub Personal Access Token - only needed if you want ADW to use a different GitHub account than 'gh auth login'",
         "E2B_API_KEY": "(Optional) E2B API Key for sandbox environments",
         "CLOUDFLARED_TUNNEL_TOKEN": "(Optional) Cloudflare tunnel token for webhook exposure",
@@ -294,19 +294,13 @@ def run_health_check() -> HealthCheckResult:
         if gh_check.error:
             result.errors.append(gh_check.error)
 
-    # Check Claude Code - only if we have the API key
-    if os.getenv("ANTHROPIC_API_KEY"):
-        claude_check = check_claude_code()
-        result.checks["claude_code"] = claude_check
-        if not claude_check.success:
-            result.success = False
-            if claude_check.error:
-                result.errors.append(claude_check.error)
-    else:
-        result.checks["claude_code"] = CheckResult(
-            success=False,
-            details={"skipped": True, "reason": "ANTHROPIC_API_KEY not set"},
-        )
+    # Check Claude Code - works with either API key or subscription auth
+    claude_check = check_claude_code()
+    result.checks["claude_code"] = claude_check
+    if not claude_check.success:
+        result.success = False
+        if claude_check.error:
+            result.errors.append(claude_check.error)
 
     return result
 
@@ -368,16 +362,14 @@ def main():
     # Print next steps
     if not result.success:
         print("\n📝 Next Steps:")
-        if any("ANTHROPIC_API_KEY" in e for e in result.errors):
-            print("   1. Set ANTHROPIC_API_KEY in your .env file")
         if any("GITHUB_PAT" in e for e in result.errors):
-            print("   2. Set GITHUB_PAT in your .env file")
+            print("   1. Set GITHUB_PAT in your .env file")
         if any("GitHub CLI" in e for e in result.errors):
-            print("   3. Install GitHub CLI: brew install gh")
-            print("   4. Authenticate: gh auth login")
+            print("   2. Install GitHub CLI: brew install gh")
+            print("   3. Authenticate: gh auth login")
         if any("disler" in w for w in result.warnings):
             print(
-                "   5. Fork/clone the repository and update git remote to your own repo"
+                "   4. Fork/clone the repository and update git remote to your own repo"
             )
 
     # If issue number provided, post comment
